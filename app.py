@@ -25,12 +25,28 @@ def levels(a,end):
     h=max(x[0] for x in bars.values());l=min(x[1] for x in bars.values())
     if (h-l)/l<.005:return None
     return h,l
+def eligible(x):
+    tags=" ".join(map(str,x.get("conceptPlate") or [])).lower()
+    name=str(x.get("baseCoinName","")).lower()
+    sources={str(v).upper() for v in (x.get("indexOrigin") or [])}
+    crypto_sources={"MEXC","MEXC_FUTURE","MXC","BINANCE","BYBIT","OKX","KUCOIN","BITGET","HTX","GATEIO","GATE","HUOBI","COINBASE","KRAKEN"}
+    return (x.get("quoteCoin")=="USDT" and x.get("settleCoin")=="USDT"
+        and x.get("state")==0 and x.get("futureType")==1
+        and x.get("type",1)==1 and x.get("typeLabel",0)==0
+        and not x.get("isHidden") and not x.get("preMarket")
+        and not x.get("automaticDelivery")
+        and not any(v in tags+" "+name for v in ("tradfi","stock","etf","forex","commodity","precious metal"))
+        and bool(sources & crypto_sources)
+        and x.get("baseCoin") not in {"SOXS","SOXL"})
 def refresh():
     while True:
         try:
             end=int(time.time())//3600*3600
             details=get("/api/v1/contract/detail")
-            symbols=[x["symbol"] for x in details if x.get("quoteCoin")=="USDT" and x.get("state")==0]
+            symbols=[x["symbol"] for x in details if eligible(x)]
+            with lock:
+                for sym in list(history):
+                    if sym not in symbols:history.pop(sym,None)
             with lock:s.update(total=len(symbols),done=0,errors=0,skipped=0,status="История: сканирование",last_error="")
             def one(sym):
                 try:
