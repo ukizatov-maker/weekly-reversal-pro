@@ -8,7 +8,7 @@ def scan(ex):
     s=state[ex]
     while True:
         try:
-            s.update(status="scanning",done=0,errors=0)
+            s.update(status="scanning",done=0,errors=0,last_error="")
             if ex=="Binance":
                 base="https://fapi.binance.com"
                 symbols=[x["symbol"] for x in get(base+"/fapi/v1/exchangeInfo")["symbols"] if x["status"]=="TRADING" and x["quoteAsset"]=="USDT" and x["contractType"]=="PERPETUAL"]
@@ -24,11 +24,13 @@ def scan(ex):
                     else:
                         a=get(base+"/api/v1/contract/kline/"+sym+"?interval=Min60&start="+str(int(time.time())-169*3600))["data"]
                         bars=list(zip(map(float,a["high"]),map(float,a["low"]),map(float,a["close"])))
-                    if len(bars)<168:return None
+                    if len(bars)<169:return None
                     h=max(x[0] for x in bars[-169:-1]);l=min(x[1] for x in bars[-169:-1]);p=bars[-1][2]
-                    if min(h,l,p)<=0:return None
+                    if min(h,l,p)<=0 or h<=l or (h-l)/l<0.005:return None
                     return dict(symbol=sym,exchange=ex,price=p,high=h,low=l,dh=(h-p)/h*100,dl=(p-l)/l*100,updated=int(time.time()))
-                except Exception:return None
+                except Exception as e:
+                    s["last_error"]=str(e)[:180]
+                    return None
             rows=[]
             with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
                 for row in pool.map(one,symbols):
